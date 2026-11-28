@@ -1,6 +1,6 @@
 // Network-first shell cache so the app opens offline with the last-seen UI.
-const CACHE = 'crate-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/store.js', '/covers.js', '/demo-data.js', '/icon.svg'];
+const CACHE = 'crate-v2';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/store.js', '/covers.js', '/demo-data.js', '/icon.svg', '/icon-180.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) =>

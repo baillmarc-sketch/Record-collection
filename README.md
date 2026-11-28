@@ -24,6 +24,17 @@ Phase 1 plus the Discogs sync is built:
 
 Next is Phase 2, the barcode scanner.
 
+## iPad + iPhone
+
+- **iPad, landscape (by the turntable):**
+  - Split view: crates on the left, the record you tap on the right.
+  - The crates keep their scroll position and search.
+  - The cover scales to the screen height so the tracklist (Side A / Side B) stays in view.
+  - **Stay awake** in the header keeps the screen on. It needs iPadOS 18.4+ when the app is added to the Home Screen; on older versions it works in Safari only.
+- **iPad, portrait:** single-column layout.
+- **iPhone:** bottom tab bar within thumb reach, 44pt+ touch targets, safe-area aware, no zoom on input focus.
+- **Install:** in Safari, Share → Add to Home Screen on either device. It opens full screen with its own icon.
+
 ## Discogs sync: how it works
 
 - **Auth:** a Discogs personal access token. It's a single-user app, so OAuth adds nothing. The token can read and write your own collection and wantlist.

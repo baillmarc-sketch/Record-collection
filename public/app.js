@@ -1,7 +1,10 @@
 import { createStore } from './store.js';
 import { placeholderCover } from './covers.js';
 
-const $app = document.getElementById('app');
+const $root = document.getElementById('app');
+let $app = $root; // current render target (a pane in split view)
+// iPad landscape (and desktop): crates left, record right.
+const splitMQ = matchMedia('(min-width: 1000px) and (orientation: landscape)');
 const CONDITIONS = ['M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P'];
 const SLEEVE = ['Mint (M)', 'Near Mint (NM or M-)', 'Very Good Plus (VG+)', 'Very Good (VG)', 'Good Plus (G+)', 'Good (G)', 'Fair (F)', 'Poor (P)', 'Generic', 'Not Graded', 'No Cover'];
 const GROUPS = [
@@ -13,7 +16,7 @@ const GROUPS = [
 
 let store;
 let records = null;
-const ui = load('crate.ui', { group: 'style', q: '', autoPush: true });
+const ui = load('crate.ui', { group: 'style', q: '', autoPush: true, awake: false });
 
 // ---------------------------------------------------------------- utils
 function load(key, fallback) {
@@ -103,16 +106,68 @@ async function render() {
       location.hash = '#/login';
       return;
     }
+    const args = m.slice(1).map((x) => (x ? decodeURIComponent(x) : x));
     try {
-      await fn(...m.slice(1).map((x) => (x ? decodeURIComponent(x) : x)));
+      if (splitMQ.matches && [viewCrates, viewWish, viewRecord].includes(fn)) await renderSplit(fn, args);
+      else {
+        document.body.classList.remove('splitmode');
+        $root.className = '';
+        $root.dataset.list = '';
+        $app = $root;
+        await fn(...args);
+        window.scrollTo(0, 0);
+      }
     } catch (e) {
       console.error(e);
       $app.innerHTML = `<div class="empty"><h2>Skipped a groove.</h2><p>${esc(e.message)}</p></div>`;
     }
-    window.scrollTo(0, 0);
     return;
   }
+  document.body.classList.remove('splitmode');
+  $root.className = '';
+  $root.dataset.list = '';
+  $app = $root;
   $app.innerHTML = `<div class="empty"><h2>Not in the bins.</h2><p><a href="#/">Back to the crates</a></p></div>`;
+}
+
+// Split view: list pane keeps its scroll + search while the detail pane changes.
+async function renderSplit(fn, args) {
+  document.body.classList.add('splitmode');
+  if (!$root.classList.contains('split')) {
+    $root.className = 'split';
+    $root.dataset.list = '';
+    $root.innerHTML = `<div id="pane-list"></div><aside id="pane-detail" aria-label="Record"></aside>`;
+  }
+  const $list = $root.querySelector('#pane-list');
+  const $detail = $root.querySelector('#pane-detail');
+  let listKind = fn === viewWish ? 'wish' : 'crates';
+  let selected = null;
+
+  if (fn === viewRecord) {
+    $app = $detail;
+    const r = await viewRecord(...args);
+    $detail.scrollTop = 0;
+    selected = args[0];
+    listKind = r?.status === 'wishlist' ? 'wish' : $root.dataset.list || 'crates';
+  } else {
+    $detail.innerHTML = `<div class="pane-empty">
+      <div class="disc" aria-hidden="true"></div>
+      <h2>Tap a sleeve.</h2>
+      <p>The record opens here, the crates stay put.</p>
+    </div>`;
+  }
+  if ($root.dataset.list !== listKind) {
+    $app = $list;
+    await (listKind === 'wish' ? viewWish() : viewCrates());
+    $root.dataset.list = listKind;
+  }
+  for (const a of $list.querySelectorAll('.rec')) {
+    a.classList.toggle('sel', !!selected && a.getAttribute('href').startsWith(`#/r/${selected}`));
+  }
+  for (const a of document.querySelectorAll('[data-nav]')) {
+    if (a.dataset.nav === 'crates') a.classList.toggle('active', listKind === 'crates');
+    if (a.dataset.nav === 'wish') a.classList.toggle('active', listKind === 'wish');
+  }
 }
 
 // ---------------------------------------------------------------- crates
@@ -149,10 +204,11 @@ function recCard(r, extra = '', href = `#/r/${r.id}`) {
 }
 
 async function viewCrates() {
-  $app.innerHTML = `<p class="count">Opening the crates…</p>`;
+  const $v = $app;
+  $v.innerHTML = `<p class="count">Opening the crates…</p>`;
   const all = (await getRecords()).filter((r) => r.status === 'owned');
 
-  $app.innerHTML = `
+  $v.innerHTML = `
     <div class="toolbar">
       <input class="search" type="search" placeholder="Search artist, album, label, track" value="${esc(ui.q)}" aria-label="Search">
       <div class="seg" role="group" aria-label="Group crates by">
@@ -163,9 +219,9 @@ async function viewCrates() {
     <p class="count" id="count"></p>
     <div id="crates"></div>`;
 
-  const $crates = $app.querySelector('#crates');
-  const $count = $app.querySelector('#count');
-  const $q = $app.querySelector('.search');
+  const $crates = $v.querySelector('#crates');
+  const $count = $v.querySelector('#count');
+  const $q = $v.querySelector('.search');
   let trackHits = new Map();
 
   const paint = () => {
@@ -196,7 +252,7 @@ async function viewCrates() {
         ([name, rs]) => `
         <section class="crate">
           <div class="crate-row">
-            <div class="divider${name.length > 9 ? ' long' : ''}"><em>${rs.length}</em><span>${esc(name)}</span></div>
+            <div class="divider" style="--l:${Math.max(6, ...String(name).split(/\s+/).map((w) => w.length))}"><em>${rs.length}</em><span>${esc(name)}</span></div>
             ${rs
               .map((r) => {
                 const hit = trackHits.get(r.id);
@@ -227,15 +283,15 @@ async function viewCrates() {
       paint();
     }, 220);
   });
-  $app.querySelectorAll('[data-g]').forEach((b) =>
+  $v.querySelectorAll('[data-g]').forEach((b) =>
     b.addEventListener('click', () => {
       ui.group = b.dataset.g;
       save('crate.ui', ui);
-      $app.querySelectorAll('[data-g]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      $v.querySelectorAll('[data-g]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       paint();
     })
   );
-  $app.querySelector('#pick').addEventListener('click', () => pickOne(all));
+  $v.querySelector('#pick').addEventListener('click', () => pickOne(all));
   if (ui.q.trim()) $q.dispatchEvent(new Event('input'));
   else paint();
 }
@@ -266,11 +322,12 @@ function pickOne(all) {
 
 // ---------------------------------------------------------------- wish list
 async function viewWish() {
+  const $v = $app;
   const rows = (await getRecords())
     .filter((r) => r.status === 'wishlist')
     .sort((a, b) => (a.wish_priority || 9) - (b.wish_priority || 9) || sortKey(a.artist).localeCompare(sortKey(b.artist)));
   const label = { 1: 'MUST', 2: 'WANT', 3: 'MAYBE' };
-  $app.innerHTML = `
+  $v.innerHTML = `
     <div class="panel" style="max-width:none">
       <h1>Wish list</h1>
       <p class="lede">What's next for the crates. ${rows.length} record${rows.length === 1 ? '' : 's'}.</p>
@@ -287,10 +344,11 @@ async function viewWish() {
 
 // ---------------------------------------------------------------- record
 async function viewRecord(id, hitTrack) {
+  const $v = $app;
   const data = await store.getRecord(id);
   if (!data) {
-    $app.innerHTML = `<div class="empty"><h2>Not in the bins.</h2><p><a href="#/">Back to the crates</a></p></div>`;
-    return;
+    $v.innerHTML = `<div class="empty"><h2>Not in the bins.</h2><p><a href="#/">Back to the crates</a></p></div>`;
+    return null;
   }
   const { record: r, tracks, priv } = data;
   const owner = store.isOwner();
@@ -305,7 +363,7 @@ async function viewRecord(id, hitTrack) {
           ? 'Edited here, not yet sent to Discogs'
           : 'In sync with Discogs';
 
-  $app.innerHTML = `
+  $v.innerHTML = `
     <a class="back" href="${r.status === 'wishlist' ? '#/wish' : '#/'}">← back to the ${r.status === 'wishlist' ? 'wish list' : 'crates'}</a>
     <article class="detail">
       <div class="sleeve">${sticker(r)}${cover(r)}</div>
@@ -344,19 +402,30 @@ async function viewRecord(id, hitTrack) {
         }
         ${
           tracks.length
-            ? `<ol class="tracklist">${tracks
-                .map(
-                  (t) =>
-                    `<li class="${hitTrack && t.title === hitTrack ? 'hit' : ''}"><span class="p">${esc(t.position || '')}</span><span>${esc(t.title)}</span><span class="d">${esc(t.duration || '')}</span></li>`
-                )
-                .join('')}</ol>`
+            ? `<ol class="tracklist">${tracklistHtml(tracks, hitTrack)}</ol>`
             : `<p class="meta">${r.discogs_release_id ? 'Tracklist not fetched yet. Run “Fetch tracklists” on the Discogs page.' : 'No tracklist.'}</p>`
         }
         ${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ''}
       </div>
     </article>`;
 
-  $app.querySelector('#bought')?.addEventListener('click', () => boughtIt(r));
+  $v.querySelector('#bought')?.addEventListener('click', () => boughtIt(r));
+  return r;
+}
+
+// Side headings (Side A, Side B…) when positions are vinyl-style: A1, B2…
+function tracklistHtml(tracks, hitTrack) {
+  const side = (p) => (/^([A-Z])\d*/i.exec(p || '') || [])[1]?.toUpperCase();
+  const sides = new Set(tracks.map((t) => side(t.position)).filter(Boolean));
+  let last;
+  return tracks
+    .map((t) => {
+      const sd = side(t.position);
+      const head = sides.size > 1 && sd && sd !== last ? `<li class="side">Side ${sd}</li>` : '';
+      last = sd || last;
+      return `${head}<li class="${hitTrack && t.title === hitTrack ? 'hit' : ''}"><span class="p">${esc(t.position || '')}</span><span>${esc(t.title)}</span><span class="d">${esc(t.duration || '')}</span></li>`;
+    })
+    .join('');
 }
 
 function boughtIt(r) {
@@ -396,7 +465,8 @@ function boughtIt(r) {
 
 // ---------------------------------------------------------------- add (Discogs search)
 async function viewAdd() {
-  $app.innerHTML = `
+  const $v = $app;
+  $v.innerHTML = `
     <div class="panel">
       <h1>Add a record</h1>
       <p class="lede">Search Discogs, pick the right pressing. Covers and tracklists come with it. Barcode scanning lands in Phase 2.</p>
@@ -407,8 +477,8 @@ async function viewAdd() {
       <p><a href="#/new">Or add by hand →</a> · <a href="#/new?status=wishlist">wish list by hand →</a></p>
       <div class="results" id="results"></div>
     </div>`;
-  const $res = $app.querySelector('#results');
-  $app.querySelector('#search').addEventListener('submit', async (e) => {
+  const $res = $v.querySelector('#results');
+  $v.querySelector('#search').addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = new FormData(e.target).get('q').trim();
     const isBarcode = /^[\d\s-]{8,14}$/.test(q);
@@ -460,6 +530,7 @@ async function viewAdd() {
 
 // ---------------------------------------------------------------- edit
 async function viewEdit(id, statusParam) {
+  const $v = $app;
   const data = id ? await store.getRecord(id) : null;
   if (id && !data) throw new Error('Record not found');
   const r = data?.record || { status: statusParam === 'wishlist' ? 'wishlist' : 'owned', genres: [], styles: [], tags: [] };
@@ -468,7 +539,7 @@ async function viewEdit(id, statusParam) {
   const inp = (name, labelText, val, attrs = '') =>
     `<label>${labelText}<input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
 
-  $app.innerHTML = `
+  $v.innerHTML = `
     <div class="panel">
       ${id ? `<a class="back" href="#/r/${id}">← back to the record</a>` : ''}
       <h1>${id ? 'Edit record' : 'Add by hand'}</h1>
@@ -510,7 +581,7 @@ async function viewEdit(id, statusParam) {
       </form>
     </div>`;
 
-  const form = $app.querySelector('#edit');
+  const form = $v.querySelector('#edit');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(form);
@@ -562,7 +633,7 @@ async function viewEdit(id, statusParam) {
       toast(err.message, true);
     }
   });
-  $app.querySelector('#del')?.addEventListener('click', async () => {
+  $v.querySelector('#del')?.addEventListener('click', async () => {
     if (!confirm('Delete this record from CRATE? Discogs is not touched.')) return;
     try {
       await store.deleteRecord(id);
@@ -605,7 +676,8 @@ async function withRetry(fn, log) {
 }
 
 async function viewSync() {
-  $app.innerHTML = `
+  const $v = $app;
+  $v.innerHTML = `
     <div class="panel">
       <h1>Discogs</h1>
       <p class="lede">Two-way sync with your Discogs account. Nothing is ever deleted on either side.</p>
@@ -636,12 +708,12 @@ async function viewSync() {
       </fieldset>
     </div>`;
 
-  const $log = $app.querySelector('#log');
+  const $log = $v.querySelector('#log');
   const log = (m) => {
     $log.textContent += `${m}\n`;
     $log.scrollTop = $log.scrollHeight;
   };
-  const $stats = $app.querySelector('#stats');
+  const $stats = $v.querySelector('#stats');
 
   const refresh = async () => {
     try {
@@ -707,11 +779,11 @@ async function viewSync() {
     }
   }
 
-  $app.querySelectorAll('[data-run]').forEach((b) =>
+  $v.querySelectorAll('[data-run]').forEach((b) =>
     b.addEventListener('click', async () => {
       if (syncing) return;
       syncing = true;
-      $app.querySelectorAll('[data-run]').forEach((x) => (x.disabled = true));
+      $v.querySelectorAll('[data-run]').forEach((x) => (x.disabled = true));
       const run = b.dataset.run;
       log(`— ${b.textContent} · ${new Date().toLocaleTimeString()}`);
       try {
@@ -725,16 +797,16 @@ async function viewSync() {
         toast(e.message, true);
       } finally {
         syncing = false;
-        $app.querySelectorAll('[data-run]').forEach((x) => (x.disabled = false));
+        $v.querySelectorAll('[data-run]').forEach((x) => (x.disabled = false));
         refresh();
       }
     })
   );
-  $app.querySelector('#auto').addEventListener('change', (e) => {
+  $v.querySelector('#auto').addEventListener('change', (e) => {
     ui.autoPush = e.target.checked;
     save('crate.ui', ui);
   });
-  $app.querySelector('#csv').addEventListener('click', async () => {
+  $v.querySelector('#csv').addEventListener('click', async () => {
     try {
       downloadCsv(await store.exportRows());
     } catch (e) {
@@ -764,16 +836,17 @@ function downloadCsv(rows) {
 
 // ---------------------------------------------------------------- login
 async function viewLogin() {
+  const $v = $app;
   if (store.isOwner()) {
-    $app.innerHTML = `<div class="panel"><h1>Signed in.</h1><p class="lede">Edit controls are on.</p>
+    $v.innerHTML = `<div class="panel"><h1>Signed in.</h1><p class="lede">Edit controls are on.</p>
       <div class="actions"><a class="btn primary" href="#/">To the crates</a><button class="btn" id="out" type="button">Sign out</button></div></div>`;
-    $app.querySelector('#out').addEventListener('click', async () => {
+    $v.querySelector('#out').addEventListener('click', async () => {
       await store.signOut();
       location.hash = '#/';
     });
     return;
   }
-  $app.innerHTML = `
+  $v.innerHTML = `
     <div class="panel" style="max-width:420px">
       <h1>Owner only.</h1>
       <p class="lede">Visitors can browse everything. Signing in turns on editing.</p>
@@ -784,7 +857,7 @@ async function viewLogin() {
         <div class="form-actions"><button class="btn primary" ${store.demo ? 'disabled' : ''}>Sign in</button></div>
       </form>
     </div>`;
-  $app.querySelector('#login').addEventListener('submit', async (e) => {
+  $v.querySelector('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     try {
@@ -795,6 +868,43 @@ async function viewLogin() {
       toast(err.message, true);
     }
   });
+}
+
+// ---------------------------------------------------------------- keep screen awake (iPad by the turntable)
+function setupWake() {
+  const btn = document.getElementById('wake');
+  if (!('wakeLock' in navigator)) return; // button stays hidden
+  btn.hidden = false;
+  let lock = null;
+  const paint = () => {
+    btn.setAttribute('aria-pressed', ui.awake);
+    btn.title = ui.awake ? 'Screen stays on. Tap to allow sleep.' : 'Keep the screen on';
+  };
+  const acquire = async () => {
+    if (!ui.awake || document.visibilityState !== 'visible' || lock) return;
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => (lock = null));
+    } catch {
+      /* low battery mode or not allowed: fail quietly */
+    }
+  };
+  btn.addEventListener('click', async () => {
+    ui.awake = !ui.awake;
+    save('crate.ui', ui);
+    paint();
+    if (ui.awake) {
+      await acquire();
+      toast(lock ? 'Screen stays on.' : 'Screen lock not available here.', !lock);
+    } else {
+      await lock?.release();
+      lock = null;
+      toast('Screen can sleep.');
+    }
+  });
+  document.addEventListener('visibilitychange', acquire);
+  paint();
+  acquire();
 }
 
 // ---------------------------------------------------------------- boot
@@ -810,6 +920,11 @@ async function viewLogin() {
     render();
   });
   window.addEventListener('hashchange', render);
+  splitMQ.addEventListener('change', () => {
+    $root.className = '';
+    render();
+  });
+  setupWake();
   render();
   if ('serviceWorker' in navigator && !store.demo) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
