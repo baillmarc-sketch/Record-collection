@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CRATE</title>
+  <meta name="description" content="A record collection, crate by crate.">
+  <meta name="theme-color" content="#16130f">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Black&family=Permanent+Marker&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="#/">CRATE</a>
+    <nav class="nav">
+      <a href="#/" data-nav="crates">Crates</a>
+      <a href="#/wish" data-nav="wish">Wish list</a>
+      <a href="#/add" data-nav="add" class="owner-only">+ Add</a>
+      <a href="#/sync" data-nav="sync" class="owner-only">Discogs</a>
+      <a href="#/login" data-nav="login" class="lock" aria-label="Owner sign in" title="Owner sign in">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 0 1 6 0v3H9Z"/></svg>
+      </a>
+    </nav>
+  </header>
+  <div id="banner" hidden></div>
+  <main id="app" aria-live="polite"></main>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

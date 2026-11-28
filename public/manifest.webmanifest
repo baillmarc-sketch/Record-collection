@@ -1,0 +1,10 @@
+{
+  "name": "CRATE",
+  "short_name": "CRATE",
+  "description": "A record collection, crate by crate.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#16130f",
+  "theme_color": "#16130f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

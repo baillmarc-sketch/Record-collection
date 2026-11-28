@@ -1,0 +1,16 @@
+{
+  "name": "crate",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "CRATE: a public, phone-first record collection with two-way Discogs sync.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "test": "node --test test/*.test.js",
+    "test:db": "bash scripts/test-db.sh"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.45.4"
+  }
+}
